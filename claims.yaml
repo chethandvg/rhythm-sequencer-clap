@@ -1,0 +1,280 @@
+# Claims ledger for rhythm-sequencer-clap (schema evidence-kernel/claims@1, https://github.com/chethandvg/evidence-kernel).
+# Levels: P proved in Lean · V verified numerics · T tested · R referenced (DOI/PMID) · M model assumption.
+schema: evidence-kernel/claims@1
+repo: rhythm-sequencer-clap
+prefix: clap
+claims:
+  # --- the lock to the tempo, and the samples of events ---
+  - id: clap:LOCK-ERROR-FAST
+    version: 1.0.0
+    level: P
+    statement: "Let x ≥ 1 be a rate divided by the tempo and r the fraction with a denominator of at most N that is closest to x. Then the locked rate r differs from x by at most 1/(2N) of x."
+    proof: proofs/RhythmSequencerClap/Lock.lean#RhythmSequencerClap.lock_error_fast
+    tags: ["timing"]
+  - id: clap:LOCK-ERROR-SLOW
+    version: 1.0.0
+    level: P
+    statement: "Let 0 < x ≤ 1 be a rate divided by the tempo and r the fraction with a denominator of at most N that is closest to 1/x. Then the locked rate 1/r differs from x by at most 1/(2N) of x."
+    proof: proofs/RhythmSequencerClap/Lock.lean#RhythmSequencerClap.lock_error_slow
+    tags: ["timing"]
+  - id: clap:ONE-SAMPLE
+    version: 1.0.0
+    level: P
+    statement: "For every moment t, counted in samples, there is exactly one whole sample n with t ≤ n < t + 1: the first sample at or after the moment, less than one sample late."
+    proof: proofs/RhythmSequencerClap/Blocks.lean#RhythmSequencerClap.one_sample
+    tags: ["timing"]
+  - id: clap:BLOCKS-LOSE-NOTHING
+    version: 1.0.0
+    level: P
+    statement: "Give each event the first sample at or after it, and cut the samples from a to c into two blocks at any b between them. The events of the two blocks together are exactly the events from a to c, and no event is in both."
+    proof: proofs/RhythmSequencerClap/Blocks.lean#RhythmSequencerClap.blocks_lose_nothing
+    tags: ["timing"]
+  - id: clap:NEAREST-LOCK
+    version: 1.0.0
+    level: T
+    statement: "nearest_lock(rate, bpm, N) gives the fraction closest to rate/bpm with a denominator of at most N when the rate is at least the tempo, and the inverse of the fraction closest to bpm/rate otherwise, as a search through all of them finds, for N from 1 to 16."
+    depends_on: ["clap:LOCK-ERROR-FAST@1", "clap:LOCK-ERROR-SLOW@1"]
+    tests: [vectors/plans.json, src/plan.rs]
+    tags: ["timing"]
+  - id: clap:RATE-PLAN
+    version: 1.0.0
+    level: T
+    statement: "Each built-in rhythm has the rate of its R claim in this ledger, and plan multiplies a rate by the factor asked for or moves it by whole octaves into the range [low, 2·low), then locks it, within 1e-12 relative of exact arithmetic."
+    tests: [vectors/plans.json, vectors/generate.py]
+    tags: ["timing"]
+  # --- what is played ---
+  - id: clap:LANE-NOTES
+    version: 1.0.0
+    level: T
+    statement: "In 100 cases (99 of them with random settings of one to three lanes at steady tempos from 40 to 220, one made by hand), the notes of a stretch of up to 16 s (their steps, places, lengths, keys, detunings and velocities within 1e-12 relative, and their samples exactly) are those of a second program written from docs/rules.md in another language."
+    depends_on: ["clap:RATE-PLAN@1"]
+    tests: [vectors/notes.json, vectors/generate.py, tests/vectors.rs]
+    tags: ["sequencer"]
+  - id: clap:SAME-POSITION-SAME-NOTES
+    version: 1.0.0
+    level: T
+    statement: "At a steady tempo the notes are a function of the song position: in 60 random settings, playing a stretch once more, starting in its middle, cutting it into other blocks (1 to 4096 samples) and running it as the host's loop give the same notes, each start within one sample of the same place."
+    depends_on: ["clap:BLOCKS-LOSE-NOTHING@1"]
+    tests: [tests/behaviour.rs, tests/host.rs]
+    tags: ["sequencer"]
+  - id: clap:NO-HANGING-NOTE
+    version: 1.0.0
+    level: T
+    statement: "In 300 random sessions of 400 blocks each with starts, stops, seeks, loops, bypasses, tempo changes and changes of any parameter, every note that started has exactly one end, not before one sample after its start; no two notes sound on one key and channel at once; and after a stop or a bypass nothing sounds. A host that never calls the plugin again, because it was removed, has to end the notes itself: a plugin cannot send anything then."
+    tests: [tests/behaviour.rs, tests/host.rs]
+    tags: ["sequencer"]
+  - id: clap:EVENT-TIMES
+    version: 1.0.0
+    level: T
+    statement: "The built plugin library, loaded by a test host, sends every note start less than one sample after its exact place in the song (within the 0.001 sample that covers the host's rounded positions), and follows automation, transport changes, a rising tempo and loops inside a block at their own sample, in free and in locked lanes. As MIDI it sends the same notes, as plain keys."
+    depends_on: ["clap:ONE-SAMPLE@1"]
+    tests: [tests/host.rs]
+    tags: ["sequencer"]
+  - id: clap:NO-ALLOCATION
+    version: 1.0.0
+    level: T
+    statement: "While a host plays all eight lanes with the built-in sound, automation of every parameter, bypass among them, seeks, loops and a new state, the process function never takes or gives back memory, as an allocator that counts sees it in 3,000 blocks."
+    tests: [tests/realtime.rs]
+    tags: ["real-time"]
+  - id: clap:NO-CLICKS
+    version: 1.0.0
+    level: T
+    statement: "No sample of the built-in sound passes 0.99 of full scale. The sharpest bend of a tone from sample to sample stays below 1.5 times that of the same tone held steady, through starts, ends, bypass, switching off and a jump of its level, for the 21 keys 0, 6, 12 … 120 (the two lowest with seven note lengths each), sine and pluck, at 48 kHz."
+    tests: [src/voice.rs]
+    tags: ["sound"]
+  - id: clap:STATE
+    version: 1.0.0
+    level: T
+    statement: "A saved state restores every parameter bit for bit. Fields, parameters, choices and numbers out of range that a newer version wrote stay in the file when it is loaded and saved here, until the user sets that parameter; only for the sound, its level, the bypass and the kind of notes in a preset the session's own values are saved instead. The saved file loads here again with every other lane as it was. A broken state changes nothing."
+    tests: [tests/patches.rs, tests/host.rs]
+    tags: ["files"]
+  - id: clap:PRESETS
+    version: 1.0.0
+    level: T
+    statement: "Every file in presets/ is built in, reads without an unknown name, names the DOI of each measured rhythm it uses, sets nothing that has no effect, and plays on every lane that it switches on, at 60, 90, 120 and 180 beats a minute. At 72 and 120 no lane loses a note to another one."
+    tests: [tests/patches.rs, tests/behaviour.rs]
+    tags: ["files"]
+  - id: clap:TEXTS
+    version: 1.0.0
+    level: T
+    statement: "Every value of every parameter has a text with its unit, and reading that text gives a value with the same text. What people type besides, such as 1/4, Bb2 or every 10 min, has the value worked out by hand in 58 cases. The text of a lane's Plays says what was measured or typed, by which factor or octaves it was moved, and by how many per cent the lock changes it."
+    tests: [vectors/texts.json, src/params.rs, src/plan.rs, tests/host.rs]
+    tags: ["parameters"]
+  - id: clap:INPUT-VALIDATION
+    version: 1.0.0
+    level: T
+    statement: "NaN, infinity, values out of range, texts with a word or a sign that the parameter does not know, broken or oversized files, and an unknown parameter, choice or preset asked for by name give an error that names what is wrong, or leave the last good value standing where a host sends them during playing. An unknown name inside a file is no error: it is kept, does nothing, and is listed by unknown() and in the host's log. None of them panics."
+    tests: [vectors/errors.json, vectors/texts.json, src/params.rs, src/plan.rs, tests/patches.rs, tests/behaviour.rs, tests/host.rs]
+    tags: ["parameters"]
+  - id: clap:STEADY-PULSE
+    version: 1.0.0
+    level: M
+    statement: "A lane plays the one number that was reported as a perfectly even pulse."
+    assumption: "Real rhythms vary from beat to beat, from cell to cell and from person to person. The plugin leaves that out: a median, a mean or one end of a range stands for all of it. Swing, chance and patterns are musical settings and stand for nothing that was measured."
+    tags: ["model"]
+  # --- the measured rates ---
+  - id: clap:HUMAN-CARDIAC-6W
+    version: 1.0.0
+    level: R
+    statement: "Median rate of cardiac activity in human embryos at 6 weeks of gestation: 117 a minute (n = 20,272 pregnancies measured in this week)."
+    value: {value: 117, unit: "bpm"}
+    species: "Homo sapiens"
+    method: "Ultrasound in singleton pregnancies after in-vitro fertilisation that ended in live births after 37 weeks, 2010-2016; median by gestational week"
+    sources:
+      - {cite: "Ouyang et al. 2020, BMC Pregnancy and Childbirth 20:533", doi: "10.1186/s12884-020-03186-2", pmid: "32928137"}
+    notes: "Table 3 of the paper; 5th to 95th percentile 103 to 128. Sources and papers call this the embryonic heart rate; at 6 weeks the heart is still forming."
+    tags: ["cardiac"]
+  - id: clap:HUMAN-CARDIAC-7W
+    version: 1.0.0
+    level: R
+    statement: "Median rate of cardiac activity in human embryos at 7 weeks of gestation: 146 a minute (n = 2,969 pregnancies measured in this week)."
+    value: {value: 146, unit: "bpm"}
+    species: "Homo sapiens"
+    method: "Ultrasound in singleton pregnancies after in-vitro fertilisation that ended in live births after 37 weeks, 2010-2016; median by gestational week"
+    sources:
+      - {cite: "Ouyang et al. 2020, BMC Pregnancy and Childbirth 20:533", doi: "10.1186/s12884-020-03186-2", pmid: "32928137"}
+    notes: "Table 3 of the paper; 5th to 95th percentile 124 to 164.5. Sources and papers call this the embryonic heart rate; at 6 weeks the heart is still forming."
+    tags: ["cardiac"]
+  - id: clap:HUMAN-CARDIAC-8W
+    version: 1.0.0
+    level: R
+    statement: "Median rate of cardiac activity in human embryos at 8 weeks of gestation: 174 a minute (n = 4,109 pregnancies measured in this week)."
+    value: {value: 174, unit: "bpm"}
+    species: "Homo sapiens"
+    method: "Ultrasound in singleton pregnancies after in-vitro fertilisation that ended in live births after 37 weeks, 2010-2016; median by gestational week"
+    sources:
+      - {cite: "Ouyang et al. 2020, BMC Pregnancy and Childbirth 20:533", doi: "10.1186/s12884-020-03186-2", pmid: "32928137"}
+    notes: "Table 3 of the paper; 5th to 95th percentile 158 to 186. Sources and papers call this the embryonic heart rate; at 6 weeks the heart is still forming."
+    tags: ["cardiac"]
+  - id: clap:HUMAN-CARDIAC-9W
+    version: 1.0.0
+    level: R
+    statement: "Median rate of cardiac activity in human embryos at 9 weeks of gestation: 176 a minute (n = 2,267 pregnancies measured in this week)."
+    value: {value: 176, unit: "bpm"}
+    species: "Homo sapiens"
+    method: "Ultrasound in singleton pregnancies after in-vitro fertilisation that ended in live births after 37 weeks, 2010-2016; median by gestational week"
+    sources:
+      - {cite: "Ouyang et al. 2020, BMC Pregnancy and Childbirth 20:533", doi: "10.1186/s12884-020-03186-2", pmid: "32928137"}
+    notes: "Table 3 of the paper; 5th to 95th percentile 162.4 to 188. Sources and papers call this the embryonic heart rate; at 6 weeks the heart is still forming."
+    tags: ["cardiac"]
+  - id: clap:HUMAN-CARDIAC-10W
+    version: 1.0.0
+    level: R
+    statement: "Median rate of cardiac activity in human embryos at 10 weeks of gestation: 174 a minute (n = 799 pregnancies measured in this week)."
+    value: {value: 174, unit: "bpm"}
+    species: "Homo sapiens"
+    method: "Ultrasound in singleton pregnancies after in-vitro fertilisation that ended in live births after 37 weeks, 2010-2016; median by gestational week"
+    sources:
+      - {cite: "Ouyang et al. 2020, BMC Pregnancy and Childbirth 20:533", doi: "10.1186/s12884-020-03186-2", pmid: "32928137"}
+    notes: "Table 3 of the paper; 5th to 95th percentile 160 to 186. Sources and papers call this the embryonic heart rate; at 6 weeks the heart is still forming."
+    tags: ["cardiac"]
+  - id: clap:HUMAN-CALCIUM-SPIKES
+    version: 1.0.0
+    level: R
+    statement: "Interval between calcium spikes in human eggs after contact with sperm: 10 to 35 minutes (seen in 10 of 26 eggs). The plugin offers both ends."
+    value: {min: 10, max: 35, unit: "min"}
+    species: "Homo sapiens"
+    method: "Light of the calcium-sensitive protein aequorin, injected into eggs donated during fertility treatment, 11 with and 15 without their outer coat, incubated with sperm"
+    sources:
+      - {cite: "Taylor et al. 1993, Human Reproduction 8(12):2174-2179", doi: "10.1093/oxfordjournals.humrep.a137999", pmid: "8150920"}
+    notes: "Each spike lasts about 120 s, which the plugin does not play."
+    tags: ["calcium"]
+  - id: clap:MOUSE-CALCIUM-SPIKES
+    version: 1.0.0
+    level: R
+    statement: "Mean interval between calcium spikes in fertilised mouse eggs: 3.4 minutes."
+    value: {value: 3.4, unit: "min"}
+    species: "Mus musculus"
+    method: "Calcium imaging of eggs without their outer coat during fertilisation in vitro"
+    sources:
+      - {cite: "Kline & Kline 1992, Developmental Biology 149(1):80-89", doi: "10.1016/0012-1606(92)90265-i", pmid: "1728596"}
+    notes: "Reported as 3.4 ± 1.4 minutes, for the spikes after the first, longer one."
+    tags: ["calcium"]
+  - id: clap:HUMAN-SPERM-BEAT
+    version: 1.0.0
+    level: R
+    statement: "Median beat frequency of the tails of human sperm swimming in diluted semen: 19 Hz (n = 205 cells)."
+    value: {value: 19, unit: "Hz"}
+    species: "Homo sapiens"
+    method: "High-speed video with automatic tracking of the tails of free-swimming cells from three donors"
+    sources:
+      - {cite: "Gallagher et al. 2019, Human Reproduction 34(7):1173-1185", doi: "10.1093/humrep/dez056", pmid: "31170729"}
+    notes: "Interquartile range 6.5 Hz."
+    tags: ["sperm"]
+  - id: clap:HUMAN-SPERM-BEAT-THICK
+    version: 1.0.0
+    level: R
+    statement: "Median beat frequency of the tails of human sperm swimming in a high-viscosity medium: 10 Hz (n = 119 cells)."
+    value: {value: 10, unit: "Hz"}
+    species: "Homo sapiens"
+    method: "High-speed video with automatic tracking of the tails of free-swimming cells from three donors"
+    sources:
+      - {cite: "Gallagher et al. 2019, Human Reproduction 34(7):1173-1185", doi: "10.1093/humrep/dez056", pmid: "31170729"}
+    notes: "Interquartile range 2.9 Hz."
+    tags: ["sperm"]
+  - id: clap:HUMAN-CILIA-BEAT
+    version: 1.0.0
+    level: R
+    statement: "Mean beat frequency of the cilia of the human fallopian tube: 5.3 Hz (26 women)."
+    value: {value: 5.3, unit: "Hz"}
+    species: "Homo sapiens"
+    method: "Changes of light intensity over the beating cilia of tubes removed at hysterectomy for benign conditions"
+    sources:
+      - {cite: "Lyons et al. 2002, Human Reproduction 17(3):584-588", doi: "10.1093/humrep/17.3.584", pmid: "11870107"}
+    notes: "Reported as 5.3 ± 0.2 Hz. In the fimbria the beat was faster in the secretory phase (5.8 Hz) than in the proliferative phase (4.9 Hz)."
+    tags: ["cilia"]
+  - id: clap:MOUSE-CILIA-BEAT
+    version: 1.0.0
+    level: R
+    statement: "Baseline beat frequency of the cilia of the mouse fallopian tube: 23.3 Hz."
+    value: {value: 23.3, unit: "Hz"}
+    species: "Mus musculus"
+    method: "High-speed video of pieces of the tube at 35 °C, before any hormone was added"
+    sources:
+      - {cite: "Bylander et al. 2010, Reproductive Biology and Endocrinology 8:48", doi: "10.1186/1477-7827-8-48", pmid: "20470431"}
+    notes: "Reported as 23.3 ± 3.8 Hz."
+    tags: ["cilia"]
+  - id: clap:UTERUS-LATE-FOLLICULAR
+    version: 1.0.0
+    level: R
+    statement: "Frequency of contractions of the human uterus in the late follicular phase of the menstrual cycle: 1.61 a minute."
+    value: {value: 1.61, unit: "/min"}
+    species: "Homo sapiens"
+    method: "Speckle tracking of the back wall of the uterus in transvaginal ultrasound recordings of healthy women with natural cycles (70 recordings analysed over all phases)"
+    sources:
+      - {cite: "Rees et al. 2023, Reproductive BioMedicine Online 46(1):115-122", doi: "10.1016/j.rbmo.2022.08.104", pmid: "36244894"}
+    notes: "The highest of the three phases that the abstract gives numbers for."
+    tags: ["uterus"]
+  - id: clap:UTERUS-MENSTRUAL
+    version: 1.0.0
+    level: R
+    statement: "Frequency of contractions of the human uterus in the menstrual phase of the menstrual cycle: 1.31 a minute."
+    value: {value: 1.31, unit: "/min"}
+    species: "Homo sapiens"
+    method: "Speckle tracking of the back wall of the uterus in transvaginal ultrasound recordings of healthy women with natural cycles (70 recordings analysed over all phases)"
+    sources:
+      - {cite: "Rees et al. 2023, Reproductive BioMedicine Online 46(1):115-122", doi: "10.1016/j.rbmo.2022.08.104", pmid: "36244894"}
+    notes: "The lowest of the three phases that the abstract gives numbers for."
+    tags: ["uterus"]
+  - id: clap:UTERUS-LATE-LUTEAL
+    version: 1.0.0
+    level: R
+    statement: "Frequency of contractions of the human uterus in the late luteal phase of the menstrual cycle: 1.35 a minute."
+    value: {value: 1.35, unit: "/min"}
+    species: "Homo sapiens"
+    method: "Speckle tracking of the back wall of the uterus in transvaginal ultrasound recordings of healthy women with natural cycles (70 recordings analysed over all phases)"
+    sources:
+      - {cite: "Rees et al. 2023, Reproductive BioMedicine Online 46(1):115-122", doi: "10.1016/j.rbmo.2022.08.104", pmid: "36244894"}
+    notes: "The second lowest of the three phases that the abstract gives numbers for."
+    tags: ["uterus"]
+  - id: clap:HUMAN-CELL-DIVISIONS
+    version: 1.0.0
+    level: R
+    statement: "Mean times from fertilization, as the paper defines it, at which human embryos have 2, 3, 4, 5, 6, 7 and 8 cells: 27.48, 37.78, 40.40, 51.04, 54.25, 57.57 and 61.51 hours (2,523 eggs in the group with fresh sperm)."
+    value: {min: 27.48, max: 61.51, unit: "h"}
+    species: "Homo sapiens"
+    method: "Time-lapse pictures of embryos from cycles with donated eggs and fresh sperm of the partner, most of them with sperm injection (ICSI); one centre, 2013-2020"
+    sources:
+      - {cite: "Lorenzo Rodríguez et al. 2026, JBRA Assisted Reproduction 30(2):258-267", doi: "10.5935/1518-0557.20260005", pmid: "41842690"}
+    notes: "Table 5 of the paper; Table 1 defines the times as from fertilization. The cycles were mostly ICSI, some split between IVF and ICSI and nine IVF. The plugin plays the seven means once, not the spread between embryos, and begins with the first one."
+    tags: ["divisions"]

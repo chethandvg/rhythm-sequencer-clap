@@ -1,0 +1,95 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # release.yml calls this workflow before it publishes anything, and attaches the plugins built here.
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Format, lints and tests on Linux and Windows. The tests load the built plugin library.
+  rust:
+    uses: chethandvg/.github/.github/workflows/rust-ci.yml@v1
+
+  # The oldest Rust that Cargo.toml promises.
+  oldest-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable, 2026-11-15
+        with:
+          toolchain: "1.88"
+      - run: cargo check
+
+  # The crate as crates.io gets it.
+  crate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable, 2026-11-15
+        with:
+          toolchain: stable
+      - name: Package the crate as cargo publish does, and build the packaged copy
+        run: cargo package
+      - name: Check the packaged crate
+        uses: chethandvg/.github/actions/package-check@v1
+        with:
+          python-version: "3.13"
+          args: crate "target/package/*.crate" --source "."
+
+  # The plugin file for each system, checked by clap-validator, the CLAP project's own test suite.
+  plugin:
+    name: plugin (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, targets: x86_64-pc-windows-msvc }
+          - { name: macos-universal, os: macos-latest, targets: "aarch64-apple-darwin,x86_64-apple-darwin" }
+          # The oldest Linux here decides which systems the file runs on.
+          - { name: linux-x64, os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
+    defaults:
+      run:
+        shell: bash
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Not a release: 0.4.1 hangs on a plugin with more than one built-in preset, and this commit does not.
+      VALIDATOR: 1ca4c22f3214089d8c422a8df096d977adfe7ce7
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable, 2026-11-15
+        with:
+          toolchain: stable
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the plugin, with the presets and the licences of everything inside
+        if: runner.os != 'macOS'
+        run: cargo run --example bundle -- --pack --out dist
+      - name: Build the plugin for both kinds of Mac and join them
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --release --lib --target aarch64-apple-darwin
+          cargo build --release --lib --target x86_64-apple-darwin
+          lipo -create -output joined.dylib target/{aarch64,x86_64}-apple-darwin/release/librhythm_sequencer_clap.dylib
+          cargo run --example bundle -- --pack --lib joined.dylib --out dist
+          codesign --force --sign - "dist/Rhythm Sequencer.clap"
+      - name: Validate it
+        run: |
+          cargo install --quiet --locked --git https://github.com/free-audio/clap-validator --rev "$VALIDATOR" clap-validator
+          clap-validator validate --only-failed "dist/Rhythm Sequencer.clap"
+      - name: Pack it
+        run: |
+          cd dist
+          file="rhythm-sequencer-${{ matrix.name }}.zip"
+          if [ "$RUNNER_OS" = Windows ]; then 7z a -bso0 "../$file" .; else zip -qr "../$file" .; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: plugin-${{ matrix.name }}
+          path: rhythm-sequencer-${{ matrix.name }}.zip
+          if-no-files-found: error

@@ -1,0 +1,22 @@
+# Build output
+target/
+dist/
+.lake/
+__pycache__/
+.venv/
+.ruff_cache/
+
+# A library doesn't pin its dependencies.
+Cargo.lock
+
+# Large media goes to GitHub releases and Zenodo, never into git.
+*.wav
+*.flac
+
+# Local agent and editor files
+.claude/
+CLAUDE.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

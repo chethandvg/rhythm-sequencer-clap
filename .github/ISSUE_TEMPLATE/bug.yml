@@ -1,0 +1,47 @@
+name: Bug report
+description: Something sounds wrong, crashes or fails to build.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The preset or the settings that you changed, and what you did then.
+    validations:
+      required: true
+  - type: input
+    id: host
+    attributes:
+      label: Music program and its version
+      description: Write "none" if it happened with cargo or in your own Rust code.
+      placeholder: "REAPER 7.80"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: "Windows 11, macOS 26 on Apple silicon, Ubuntu 24.04"
+    validations:
+      required: true
+  - type: dropdown
+    id: origin
+    attributes:
+      label: Where is the plugin file from?
+      options:
+        - Downloaded from a release
+        - Built with cargo
+        - Not about the plugin file
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of the plugin
+      placeholder: "0.1.0"

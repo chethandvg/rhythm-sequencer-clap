@@ -1,0 +1,60 @@
+name: release
+
+# A version tag publishes. The repository's whole ci runs first and builds the plugin for Windows,
+# macOS and Linux; then crates.io gets the crate; then comes the GitHub release, which Zenodo
+# archives, with the three plugin files attached. A manual run on a branch is a dry run: it checks
+# and builds everything, leaves the plugin files with the run, and publishes nothing. A manual run
+# on a tag publishes that tag, which is how a release that stopped half way is finished.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  # This job stays in this file, because crates.io checks the workflow's file name.
+  crates-io:
+    needs: checks
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: chethandvg/.github/actions/publish-crate@v1
+        with:
+          token: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  release:
+    needs: crates-io
+    permissions:
+      contents: write
+    uses: chethandvg/.github/.github/workflows/release.yml@v1
+
+  # The zip files that people download.
+  plugins:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: plugin-*
+          merge-multiple: true
+          path: plugins
+      - name: Attach the plugins to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" plugins/*.zip --clobber --repo "$GITHUB_REPOSITORY"
