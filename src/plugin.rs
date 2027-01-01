@@ -591,10 +591,10 @@ impl Processor<'_> {
         self.shared
             .tempo
             .store(sequencer.tempo().to_bits(), Ordering::Relaxed);
-        for lane in 0..LANES {
+        for (lane, told) in self.told.iter_mut().enumerate() {
             let plays = sequencer.plays(lane);
-            if changed & 1 << lane != 0 || plays != self.told[lane] {
-                self.told[lane] = plays;
+            if changed & 1 << lane != 0 || plays != *told {
+                *told = plays;
                 let id = ClapId::new(param_id(Lane::Plays.index(lane)));
                 let _ = output.try_push(ParamValueEvent::new(at, id, Pckn::match_all(), plays));
             }

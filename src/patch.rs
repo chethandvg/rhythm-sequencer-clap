@@ -205,7 +205,7 @@ impl Patch {
             if patch.tempo.is_none() && newer {
                 file.insert("tempo".to_owned(), tempo);
             } else if patch.tempo.is_none() {
-                let why = format_args!("must be from 20 to 400 beats a minute, got {tempo}");
+                let why = format!("must be from 20 to 400 beats a minute, got {tempo}");
                 return Err(wrong("tempo", why));
             }
         }

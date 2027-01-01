@@ -58,7 +58,7 @@ pub fn score(
 ) -> Result<Score> {
     for (name, x) in [("bpm", bpm), ("length_beats", length_beats)] {
         if !(x > 0.0 && x.is_finite()) {
-            let why = format_args!("must be a finite number above 0, got {x}");
+            let why = format!("must be a finite number above 0, got {x}");
             return Err(SequencerError::new(name, why));
         }
     }
